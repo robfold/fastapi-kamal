@@ -27,13 +27,16 @@ docker cp "$tmp/id.pub" "$name:/home/deploy/.ssh/authorized_keys"
 docker exec "$name" sh -euc '
   chown deploy:docker /home/deploy/.ssh/authorized_keys
   chmod 600 /home/deploy/.ssh/authorized_keys
-  /usr/sbin/sshd -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o PermitRootLogin=no -o HostKey=/etc/ssh/ssh_host_ed25519_key
+  /usr/sbin/sshd -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no \
+    -o PermitRootLogin=no -o HostKey=/etc/ssh/ssh_host_ed25519_key \
+    -o AllowTcpForwarding=remote -o PermitListen=127.0.0.1:5555 -o GatewayPorts=no
 '
 mkdir -p -m 700 "$HOME/.ssh"
 printf '%s %s\n' "$host" "$(docker exec "$name" cat /etc/ssh/ssh_host_ed25519_key.pub)" >> "$HOME/.ssh/known_hosts"
 printf 'Host %s\n  IdentityFile %s/id\n  IdentitiesOnly yes\n' "$host" "$tmp" >> "$HOME/.ssh/config"
 chmod 600 "$HOME/.ssh/config"
-ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "deploy@$host" 'docker version >/dev/null'
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes \
+  -R 127.0.0.1:5555:127.0.0.1:5555 "deploy@$host" 'docker version >/dev/null'
 
 # Replace ACME only in the ephemeral project. Exercise the HTTPS probe with a
 # certificate that is trusted solely by this curl process and its children.
