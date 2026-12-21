@@ -1,0 +1,47 @@
+#!/bin/sh
+# Build locally and probe a network-isolated container.
+set -eu
+cd "$(dirname "$0")/.."
+image="fastapi-kamal-check:$(date +%s)-$$"
+cid=""
+cleanup() {
+  if [ -n "$cid" ]; then docker rm -f "$cid" >/dev/null; fi
+  docker image rm "$image" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+docker build -t "$image" .
+cid=$(docker run -d --network none --read-only --tmpfs /tmp -e SERVICE_NAME=check "$image")
+if ! docker exec -i "$cid" python - <<'PY'
+import json
+import os
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
+
+assert os.getuid() != 0
+url = "http://127.0.0.1:8000"
+for attempt in range(60):
+    try:
+        with urlopen(url + "/health", timeout=2) as response:
+            assert response.status == 200 and json.load(response) == {"ok": True}
+        break
+    except URLError:
+        if attempt == 59:
+            raise
+        time.sleep(0.25)
+with urlopen(url + "/", timeout=2) as response:
+    assert json.load(response) == {"service": "check"}
+try:
+    urlopen(url + "/docs", timeout=2)
+except HTTPError as error:
+    assert error.code == 404
+else:
+    raise AssertionError("Unexpected public API docs")
+assert not any(os.path.exists("/srv/" + path) for path in (".kamal", ".env", ".git", "config", "tests"))
+print(f"Container passed · UID {os.getuid()} · /health 200 · / 200 · /docs 404")
+PY
+then
+  docker logs "$cid" >&2
+  exit 1
+fi

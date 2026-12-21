@@ -1,0 +1,37 @@
+<% require File.expand_path("config/target.rb") -%>
+<% target = DeployTarget.load -%>
+minimum_version: "2.12.0"
+service: "<%= target.fetch("service") %>"
+image: "<%= target.fetch("service") %>"
+servers:
+  web:
+    - "<%= target.fetch("host") %>"
+ssh:
+  user: "<%= target.fetch("user") %>"
+  forward_agent: false
+
+# Kamal forwards this local registry over SSH.
+registry:
+  server: localhost:5555
+builder:
+  arch: "<%= target.fetch("arch") %>"
+
+proxy:
+  host: "<%= target.fetch("domain") %>"
+  app_port: 8000
+  ssl: true
+  healthcheck:
+    path: /health
+    interval: 2
+    timeout: 3
+
+env:
+  clear:
+    SERVICE_NAME: "<%= target.fetch("service") %>"
+    ENABLE_DOCS: "0"
+  # secret:
+  #   - DATABASE_URL
+
+deploy_timeout: 60
+drain_timeout: 30
+retain_containers: 3

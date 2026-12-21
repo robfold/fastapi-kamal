@@ -1,0 +1,38 @@
+name: Test
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+      - name: Install deployment tools
+        run: |
+          python -m pip install uv==0.11.8
+          gem install kamal -v 2.12.0 --no-document
+          gem install ed25519 bcrypt_pbkdf --no-document
+      - name: Check generation and target validation
+        run: python -m unittest discover -s tests -v
+      - name: Build and test the container
+        run: |
+          python skills/fastapi-kamal/scripts/scaffold.py "$RUNNER_TEMP/orders-api"
+          cd "$RUNNER_TEMP/orders-api"
+          bin/check
+          bin/smoke
+      - name: Deploy to a disposable SSH host inside the runner
+        run: bash tests/deploy-ci.sh

@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+case "$#:${1-}" in
+  0:) action=deploy ;;
+  1:setup) action=setup ;;
+  *) echo "Usage  bin/deploy [setup]" >&2; exit 2 ;;
+esac
+
+if [ "$action" = setup ] && [ ! -f .kamal/target.yml ]; then
+  bin/configure
+fi
+domain=$(ruby -r ./config/target -e '
+  t = DeployTarget.load
+  warn "#{t.fetch("service")} → #{t.fetch("user")}@#{t.fetch("host")} (#{t.fetch("arch")}) · #{t.fetch("domain")}"
+  puts t.fetch("domain")
+')
+if ! git rev-parse --verify HEAD >/dev/null 2>&1 || [ -n "$(git rev-parse --show-prefix)" ]; then
+  echo "Initialize a separate Git repository at the app root and make the first commit." >&2
+  exit 1
+fi
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Kamal builds the committed tree. Review git status before deploying." >&2
+  exit 1
+fi
+unset VERSION
+bin/check
+docker info >/dev/null
+kamal "$action"
+
+# Check the public route as well as the proxy's internal health check.
+if ! result=$(curl -qfsS --retry 3 --retry-delay 2 --retry-all-errors --max-time 10 \
+    --write-out '\n%{http_code}' "https://$domain/health") ||
+  ! printf '%s' "$result" | ruby -rjson -e '
+    body, _, status = STDIN.read.rpartition("\n")
+    exit(status == "200" && JSON.parse(body) == {"ok" => true})
+  ' 2>/dev/null; then
+  echo "Kamal finished but https://$domain/health failed. Check DNS, TLS and logs before retrying." >&2
+  exit 1
+fi
+echo "Verified https://$domain/health"

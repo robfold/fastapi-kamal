@@ -1,0 +1,4 @@
+interface:
+  display_name: "FastAPI on Kamal"
+  short_description: "Build and verify a FastAPI app for one Linux server"
+  default_prompt: "Use $fastapi-kamal to create a FastAPI project and verify it locally. Stop before deployment."

@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+uv run --locked python -m unittest discover -s tests -v
+if [ -f .kamal/target.yml ]; then
+  # Keep environment values out of logs.
+  VERSION=check kamal config >/dev/null
+  echo "Kamal configuration passed."
+else
+  echo "App checks passed. Run bin/configure to add a deployment target."
+fi
