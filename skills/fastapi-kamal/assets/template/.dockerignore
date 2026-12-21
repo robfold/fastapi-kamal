@@ -1,0 +1,12 @@
+**
+!pyproject.toml
+!uv.lock
+!app/
+!app/**/*.py
+**/.env*
+**/__pycache__/
+**/*.py[cod]
+**/*.key
+**/*.pem
+**/.git/
+**/.kamal/

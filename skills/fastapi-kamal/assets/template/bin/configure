@@ -1,0 +1,19 @@
+#!/usr/bin/env ruby
+require_relative "../config/target"
+
+path = DeployTarget::FILE
+abort "Target already configured. Review .kamal/target.yml." if File.exist?(path)
+if ARGV.empty?
+  ["Service", "SSH host (IPv4 or DNS)", "Public domain"].each do |label|
+    print "#{label} > "
+    ARGV << ($stdin.gets || abort("Input cancelled.")).strip
+  end
+end
+abort "Usage  bin/configure SERVICE SSH_HOST DOMAIN [amd64|arm64] [USER]" unless (3..5).cover?(ARGV.size)
+values = DeployTarget.validate(
+  "service" => ARGV[0], "host" => ARGV[1], "domain" => ARGV[2],
+  "arch" => ARGV[3] || "amd64", "user" => ARGV[4] || "ubuntu"
+)
+Dir.mkdir(File.dirname(path), 0700) unless Dir.exist?(File.dirname(path))
+File.open(path, File::WRONLY | File::CREAT | File::EXCL, 0600) { |file| file.write(YAML.dump(values)) }
+puts "Saved .kamal/target.yml (#{values.fetch("user")}@#{values.fetch("host")}, #{values.fetch("arch")})"
